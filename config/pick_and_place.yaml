@@ -1,0 +1,34 @@
+pick_and_place:
+  ros__parameters:
+    # Joint targets below were supplied in degrees and converted to radians.
+    # Keep execution disabled until the grasp settings are set and all targets
+    # have been checked in simulation.
+    enabled: false
+    planning_group: fr3_arm
+    joint_names:
+      - fr3_joint1
+      - fr3_joint2
+      - fr3_joint3
+      - fr3_joint4
+      - fr3_joint5
+      - fr3_joint6
+      - fr3_joint7
+    # Home posture used by franka_example_controllers/move_to_start_example_controller.
+    home: [0.0, -0.785398163, 0.0, -2.356194490, 0.0, 1.570796327, 0.785398163]
+    planning_time: 5.0
+    velocity_scaling: 0.1
+    acceleration_scaling: 0.1
+    gripper:
+      open_width: 0.08
+      # Provisional values for the 4 cm simulation cube; tune before use.
+      grasp_width: 0.035
+      speed: 0.05
+      force: 10.0
+      epsilon_inner: 0.005
+      epsilon_outer: 0.005
+
+    waypoints:
+      approach_pick: [1.256637061, -0.366519143, 0.575958653, -2.862339973, 0.226892803, 2.513274123, 0.907571211]
+      pick: [1.186823891, -0.087266463, 0.575958653, -2.897246558, 0.104719755, 2.809980096, 0.959931089]
+      approach_place: [-1.396263402, -1.221730476, -1.727875959, -2.286381320, -1.396263402, 1.902408885, -1.518436449]
+      place: [-1.466076572, -1.169370599, 1.500983157, -2.268928028, -1.204277184, 1.780235837, -1.570796327]

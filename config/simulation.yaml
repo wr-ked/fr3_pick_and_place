@@ -1,0 +1,31 @@
+simulation_setup:
+  ros__parameters:
+    world_name: empty
+    planning_frame: fr3_link0
+    object_name: pick_object
+    object_size: 0.04
+    object_mass: 0.05
+    object_position:
+      x: 0.45
+      y: 0.0
+      z: 0.02
+    object_orientation:
+      x: 0.0
+      y: 0.0
+      z: 0.0
+      w: 1.0
+
+simulated_franka_gripper:
+  ros__parameters:
+    planning_frame: fr3_link0
+    object_name: pick_object
+    object_size: 0.04
+    object_position:
+      x: 0.45
+      y: 0.0
+      z: 0.02
+    object_orientation:
+      x: 0.0
+      y: 0.0
+      z: 0.0
+      w: 1.0
