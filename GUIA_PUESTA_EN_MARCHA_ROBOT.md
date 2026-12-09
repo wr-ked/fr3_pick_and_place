@@ -255,7 +255,8 @@ ros2 service call /myofranka/armar std_srvs/srv/Trigger "{}"
 
 El servicio solo arma si las tres barreras están habilitadas y la señal está
 reciente y en reposo estable. Después, una cocontracción sostenida envía una única
-solicitud al ciclo `home → approach_pick → pick → approach_place → place → home`.
+solicitud al ciclo `home → approach_pick → pick → approach_place → place
+→ approach_place → home`.
 Al terminar, el receptor se desarma: hay que volver a llamar `/myofranka/armar`
 antes de otro ciclo. Bíceps y tríceps por separado no ordenan movimientos.
 

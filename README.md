@@ -19,7 +19,7 @@ The sequence first moves the robot to its configured home posture, then:
 2. Move to `pick` and close the gripper around the object.
 3. Keep the gripper closed while moving through `approach_place` to `place`.
 4. Open the gripper at `place`.
-5. Return to `home` and close the gripper.
+5. Move back through `approach_place`, then return to `home` and close the gripper.
 
 Home is the FR3 start posture used by the workspace's `move_to_start_example_controller`.
 It can be adjusted with the `home` parameter. Each pick-and-place waypoint is an array of

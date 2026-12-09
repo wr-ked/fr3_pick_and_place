@@ -217,6 +217,9 @@ class PickAndPlaceSequence {
     if (!open_gripper()) {
       return false;
     }
+    if (!move_to(config_.waypoints[2])) {
+      return false;
+    }
     if (!move_to(config_.home)) {
       return false;
     }
