@@ -1,10 +1,8 @@
 simulation_setup:
   ros__parameters:
-    world_name: empty
-    planning_frame: fr3_link0
+    planning_frame: base
     object_name: pick_object
     object_size: 0.04
-    object_mass: 0.05
     object_position:
       x: 0.45
       y: 0.0
@@ -17,7 +15,7 @@ simulation_setup:
 
 simulated_franka_gripper:
   ros__parameters:
-    planning_frame: fr3_link0
+    planning_frame: base
     object_name: pick_object
     object_size: 0.04
     object_position:

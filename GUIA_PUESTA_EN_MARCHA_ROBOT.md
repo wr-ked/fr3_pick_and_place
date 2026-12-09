@@ -147,7 +147,8 @@ detente y consulta al responsable del puesto.
 Este lanzamiento incluye el control del brazo y de la pinza. **No ejecutes al
 mismo tiempo** `franka_bringup franka.launch.py` ni otro `moveit.launch.py`: eso
 iniciaría interfaces/controladores duplicados. Tampoco uses
-`simulation.launch.py` en el robot real; ese lanzamiento es para Gazebo.
+`simulation.launch.py` para controlar el robot real; ese lanzamiento usa hardware
+falso y una escena virtual de MoveIt.
 
 ## 6. Verificar el estado sin ordenar movimiento
 
@@ -200,7 +201,7 @@ Antes de autorizar movimiento, una persona competente debe:
 
 El paquete no configura automáticamente la escena física del puesto ni garantiza
 que el agarre sea correcto. Los objetos definidos en `simulation.yaml` sirven para
-Gazebo, no para configurar la escena real. MoveIt planifica cada segmento por
+la escena virtual de MoveIt, no para configurar la escena real. MoveIt planifica cada segmento por
 separado; no garantiza una trayectoria cartesiana recta. La cocontracción solo
 solicita el ciclo; una vez iniciado, la señal EMG no detiene la secuencia.
 

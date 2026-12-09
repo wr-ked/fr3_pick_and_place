@@ -12,28 +12,6 @@ def generate_launch_description():
     use_rviz = LaunchConfiguration('use_rviz')
     simulation_params = LaunchConfiguration('simulation_params_file')
     sequence_params = LaunchConfiguration('sequence_params_file')
-    gz_args = LaunchConfiguration('gz_args')
-
-    gazebo = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            PathJoinSubstitution(
-                [
-                    FindPackageShare('franka_gazebo_bringup'),
-                    'launch',
-                    'gazebo_franka_arm_example_controller.launch.py',
-                ]
-            )
-        ),
-        launch_arguments={
-            'robot_type': 'fr3',
-            'load_gripper': 'true',
-            'franka_hand': 'franka_hand',
-            'controller': 'fr3_arm_controller',
-            'rviz': 'false',
-            'enable_pick_and_place': 'true',
-            'gz_args': gz_args,
-        }.items(),
-    )
 
     moveit = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
@@ -46,35 +24,13 @@ def generate_launch_description():
             )
         ),
         launch_arguments={
-            'robot_ip': 'gazebo',
+            'robot_ip': 'dont-care',
             'robot_type': 'fr3',
             'load_gripper': 'true',
             'use_fake_hardware': 'true',
             'fake_sensor_commands': 'true',
-            'use_gazebo': 'true',
             'use_rviz': use_rviz,
         }.items(),
-    )
-
-    gripper_controller = Node(
-        package='controller_manager',
-        executable='spawner',
-        arguments=[
-            'fr3_gripper_controller',
-            '--controller-manager-timeout',
-            '60',
-        ],
-        output='screen',
-    )
-
-    bridge = Node(
-        package='ros_gz_bridge',
-        executable='parameter_bridge',
-        arguments=[
-            '/pick_object/attach@std_msgs/msg/Empty]gz.msgs.Empty',
-            '/pick_object/detach@std_msgs/msg/Empty]gz.msgs.Empty',
-        ],
-        output='screen',
     )
 
     setup = Node(
@@ -102,7 +58,7 @@ def generate_launch_description():
         launch_arguments={
             'params_file': sequence_params,
             'enabled': 'true',
-            'robot_ip': 'gazebo',
+            'robot_ip': 'dont-care',
             'load_gripper': 'true',
             'use_fake_hardware': 'true',
             'fake_sensor_commands': 'true',
@@ -123,11 +79,6 @@ def generate_launch_description():
                 description='Enable the cycle service; request a cycle separately after inspection.',
             ),
             DeclareLaunchArgument(
-                'gz_args',
-                default_value='-r empty.sdf',
-                description='Gazebo Sim arguments; use "-s -r empty.sdf" for headless mode.',
-            ),
-            DeclareLaunchArgument(
                 'simulation_params_file',
                 default_value=PathJoinSubstitution(
                     [
@@ -136,7 +87,7 @@ def generate_launch_description():
                         'simulation.yaml',
                     ]
                 ),
-                description='Object dimensions, mass, and pose for Gazebo and MoveIt.',
+                description='Object dimensions and pose for the MoveIt planning scene.',
             ),
             DeclareLaunchArgument(
                 'sequence_params_file',
@@ -149,10 +100,7 @@ def generate_launch_description():
                 ),
                 description='Pick-and-place joint targets and gripper settings.',
             ),
-            gazebo,
             moveit,
-            gripper_controller,
-            bridge,
             setup,
             simulated_gripper,
             pick_and_place,

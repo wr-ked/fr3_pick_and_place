@@ -107,48 +107,39 @@ instead; Humble compatibility has not yet been verified.
 
 ```bash
 source /opt/ros/jazzy/setup.bash
-colcon build --packages-select franka_gazebo_bringup franka_fr3_moveit_config \
+colcon build --packages-select franka_fr3_moveit_config \
   fr3_pick_and_place --symlink-install
 source install/setup.bash
 ```
 
-## Gazebo simulation
+## MoveIt-only simulation
 
-The simulation launch starts Gazebo FR3, its arm and finger trajectory controllers,
-MoveIt, a configurable 4 cm / 50 g cube, and simulated Franka gripper action servers.
-The cube is also added to MoveIt's collision scene. The sequence is **not** run by
-default:
+The simulation launch uses MoveIt with fake hardware, a configurable 4 cm cube,
+the MoveIt collision scene, and simulated Franka gripper action servers. It does
+not start Gazebo or simulate physics. The sequence is **not** run by default:
 
 ```bash
 ros2 launch fr3_pick_and_place simulation.launch.py
 ```
 
-On a headless machine, run Gazebo without its GUI:
-
-```bash
-ros2 launch fr3_pick_and_place simulation.launch.py \
-  use_rviz:=false gz_args:="-s -r empty.sdf"
-```
-
 Edit [`config/simulation.yaml`](config/simulation.yaml) to set the cube pose and size,
 and [`config/pick_and_place.yaml`](config/pick_and_place.yaml) to adjust the four joint
 targets and home. Set the cube pose to match the gripper pose at `pick`, and verify all
-targets in RViz/Gazebo before enabling the cycle service:
+targets in RViz before enabling the cycle service:
 
 ```bash
 ros2 launch fr3_pick_and_place simulation.launch.py run_sequence:=true
 ros2 service call /pick_and_place/start_cycle std_srvs/srv/Trigger "{}"
 ```
 
-In Gazebo, a successful simulated `Grasp` command uses Gazebo's detachable-joint plugin
-to latch the cube to the hand, and MoveIt's scene is updated to track it. This is a
-kinematic latch: it does **not** verify finger contact, grasp force, or whether the
-object is actually between the fingers. The simulation tests trajectory execution and
-pick/place flow, not physical grasp reliability. The default gripper width/force are
+An accepted simulated `Grasp` command attaches the cube kinematically in MoveIt's
+planning scene. It does **not** verify finger contact, grasp force, or whether the
+object is actually between the fingers. This mode tests planning and pick/place
+flow, not physical grasp reliability. The default gripper width/force are
 provisional values for the test cube.
 
-The simulation launch requires the workspace's Gazebo, Franka, MoveIt, and ROS-Gazebo
-packages. `run_sequence:=true` enables only the cycle service; robot motion begins
-only after a service request. Before enabling execution on hardware, validate the waypoints,
-collision scene, object, gripper settings, and sequence; keep protective and emergency
-stops available during hardware testing.
+The launch requires the Franka and MoveIt packages. `run_sequence:=true` enables
+only the cycle service; robot motion begins only after a service request. Before
+enabling execution on hardware, validate the waypoints, collision scene, object,
+gripper settings, and sequence; keep protective and emergency stops available
+during hardware testing.

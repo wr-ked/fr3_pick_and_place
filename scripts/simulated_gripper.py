@@ -4,20 +4,17 @@ import time
 from threading import Event
 
 import rclpy
-from control_msgs.action import FollowJointTrajectory
 from franka_msgs.action import Grasp, Move
 from geometry_msgs.msg import Pose
-from moveit_msgs.msg import AttachedCollisionObject, CollisionObject, PlanningScene
+from moveit_msgs.msg import CollisionObject, PlanningScene
 from moveit_msgs.srv import ApplyPlanningScene
-from rclpy.action import ActionClient, ActionServer, CancelResponse, GoalResponse
+from rclpy.action import ActionServer, CancelResponse, GoalResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from rclpy.time import Time
 from shape_msgs.msg import SolidPrimitive
-from std_msgs.msg import Empty
 from tf2_ros import Buffer, TransformException, TransformListener
-from trajectory_msgs.msg import JointTrajectoryPoint
 
 
 def quaternion_multiply(lhs, rhs):
@@ -38,13 +35,11 @@ def quaternion_rotate(rotation, vector):
 class SimulatedFrankaGripper(Node):
     def __init__(self):
         super().__init__('simulated_franka_gripper')
-        self.declare_parameter('controller_action', '/fr3_gripper_controller/follow_joint_trajectory')
-        self.declare_parameter('joint_name', 'fr3_finger_joint1')
         self.declare_parameter('open_width', 0.08)
         self.declare_parameter('detach_width', 0.07)
         self.declare_parameter('object_name', 'pick_object')
         self.declare_parameter('object_size', 0.04)
-        self.declare_parameter('planning_frame', 'fr3_link0')
+        self.declare_parameter('planning_frame', 'base')
         self.declare_parameter('object_position.x', 0.45)
         self.declare_parameter('object_position.y', 0.0)
         self.declare_parameter('object_position.z', 0.02)
@@ -53,9 +48,6 @@ class SimulatedFrankaGripper(Node):
         self.declare_parameter('object_orientation.z', 0.0)
         self.declare_parameter('object_orientation.w', 1.0)
         self.declare_parameter('gripper_link', 'fr3_hand')
-        self.declare_parameter('attach_topic', '/pick_object/attach')
-        self.declare_parameter('detach_topic', '/pick_object/detach')
-        self._joint_name = self.get_parameter('joint_name').value
         self._open_width = self.get_parameter('open_width').value
         self._detach_width = self.get_parameter('detach_width').value
         self._object_name = self.get_parameter('object_name').value
@@ -74,19 +66,8 @@ class SimulatedFrankaGripper(Node):
         self._tf_buffer = Buffer()
         self._tf_listener = TransformListener(self._tf_buffer, self)
         self._callback_group = ReentrantCallbackGroup()
-        self._trajectory_client = ActionClient(
-            self,
-            FollowJointTrajectory,
-            self.get_parameter('controller_action').value,
-        )
         self._scene_client = self.create_client(
             ApplyPlanningScene, '/apply_planning_scene', callback_group=self._callback_group
-        )
-        self._attach_publisher = self.create_publisher(
-            Empty, self.get_parameter('attach_topic').value, 10
-        )
-        self._detach_publisher = self.create_publisher(
-            Empty, self.get_parameter('detach_topic').value, 10
         )
         self._move_server = ActionServer(
             self,
@@ -147,7 +128,6 @@ class SimulatedFrankaGripper(Node):
         result = Grasp.Result()
         result.success = success
         result.error = error
-        result.current_width = goal.width if success else 0.0
         if not success:
             goal_handle.abort()
             return result
@@ -189,24 +169,13 @@ class SimulatedFrankaGripper(Node):
         self._object_pose_in_gripper.orientation.z = relative_orientation[2]
         self._object_pose_in_gripper.orientation.w = relative_orientation[3]
 
-        attached = AttachedCollisionObject()
-        attached.link_name = self._gripper_link
-        attached.object = self._make_collision_object(self._gripper_link, self._object_pose_in_gripper)
-        attached.object.operation = CollisionObject.ADD
-        attached.touch_links = [
-            self._gripper_link,
-            'fr3_leftfinger',
-            'fr3_rightfinger',
-        ]
         scene = PlanningScene()
         scene.is_diff = True
         scene.robot_state.is_diff = True
-        scene.robot_state.attached_collision_objects = [attached]
         scene.world.collision_objects = [self._make_remove_object()]
         if not self._apply_scene(scene):
             return False
 
-        self._attach_publisher.publish(Empty())
         self._object_attached = True
         self.get_logger().info('Attached the simulated object to the Franka hand.')
         return True
@@ -243,21 +212,15 @@ class SimulatedFrankaGripper(Node):
         world_pose.orientation.z = world_orientation[2]
         world_pose.orientation.w = world_orientation[3]
 
-        attached = AttachedCollisionObject()
-        attached.link_name = self._gripper_link
-        attached.object.id = self._object_name
-        attached.object.operation = CollisionObject.REMOVE
         collision_object = self._make_collision_object(self._planning_frame, world_pose)
         collision_object.operation = CollisionObject.ADD
         scene = PlanningScene()
         scene.is_diff = True
         scene.robot_state.is_diff = True
-        scene.robot_state.attached_collision_objects = [attached]
         scene.world.collision_objects = [collision_object]
         if not self._apply_scene(scene):
             return False
 
-        self._detach_publisher.publish(Empty())
         self._object_attached = False
         self.get_logger().info('Detached the simulated object at the place pose.')
         return True
@@ -275,6 +238,7 @@ class SimulatedFrankaGripper(Node):
 
     def _make_remove_object(self):
         collision_object = CollisionObject()
+        collision_object.header.frame_id = self._planning_frame
         collision_object.id = self._object_name
         collision_object.operation = CollisionObject.REMOVE
         return collision_object
@@ -300,6 +264,14 @@ class SimulatedFrankaGripper(Node):
             return False
         return True
 
+    @staticmethod
+    def _wait_for_future(future, timeout):
+        completed = Event()
+        future.add_done_callback(lambda _future: completed.set())
+        if not completed.wait(timeout):
+            raise TimeoutError
+        return future.result()
+
     def _lookup_gripper_transform(self):
         for _ in range(30):
             try:
@@ -314,43 +286,13 @@ class SimulatedFrankaGripper(Node):
         return None
 
     def _command_width(self, width, speed, goal_handle):
-        if not self._trajectory_client.wait_for_server(timeout_sec=10.0):
-            return False, 'Gazebo gripper trajectory controller is unavailable.'
-
-        goal = FollowJointTrajectory.Goal()
-        goal.trajectory.joint_names = [self._joint_name]
-        point = JointTrajectoryPoint()
-        point.positions = [width / 2.0]
         duration = max(width / speed, 0.5)
-        point.time_from_start.sec = int(duration)
-        point.time_from_start.nanosec = int((duration % 1.0) * 1_000_000_000)
-        goal.trajectory.points = [point]
-
-        try:
-            goal_future = self._trajectory_client.send_goal_async(goal)
-            trajectory_handle = self._wait_for_future(goal_future, timeout=10.0)
-            if not trajectory_handle.accepted:
-                return False, 'Gazebo rejected the gripper trajectory.'
+        deadline = time.monotonic() + duration
+        while time.monotonic() < deadline:
             if goal_handle.is_cancel_requested:
-                trajectory_handle.cancel_goal_async()
                 return False, 'Gripper command canceled.'
-            result = self._wait_for_future(
-                trajectory_handle.get_result_async(), timeout=30.0
-            )
-        except TimeoutError:
-            return False, 'Timed out moving the simulated gripper.'
-
-        if result.status != 4 or result.result.error_code != FollowJointTrajectory.Result.SUCCESSFUL:
-            return False, result.result.error_string or 'Simulated gripper trajectory failed.'
+            time.sleep(min(0.05, max(0.0, deadline - time.monotonic())))
         return True, ''
-
-    @staticmethod
-    def _wait_for_future(future, timeout):
-        completed = Event()
-        future.add_done_callback(lambda _future: completed.set())
-        if not completed.wait(timeout):
-            raise TimeoutError
-        return future.result()
 
 
 def main(args=None):
