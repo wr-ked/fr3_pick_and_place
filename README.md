@@ -72,4 +72,6 @@ procedures. For setup instructions, see
 The EMG integration uses a sustained cocontraction to request a cycle through
 `/myofranka/orden`; it requires explicit operator arming. Loss of EMG does not
 stop a cycle already in progress. See [myofranka_control.launch.py](launch/myofranka_control.launch.py)
-and the launch parameters before use.
+and the launch parameters before use. To connect a separate EMG acquisition PC
+to the fake-hardware simulation over ROS 2/DDS, follow
+[GUIA_EMG_RED_SIMULACION.md](GUIA_EMG_RED_SIMULACION.md).
