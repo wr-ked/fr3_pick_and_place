@@ -1,109 +1,12 @@
 # FR3 Pick and Place
 
-ROS 2 package for a four-waypoint Franka Research 3 pick-and-place sequence. MoveIt 2
-plans each joint-space move and the Franka gripper actions control opening and grasping.
+ROS 2 Jazzy package that plans and executes a Franka Research 3 pick-and-place
+sequence with MoveIt 2.
 
-For the step-by-step procedure to transfer this package by USB and check it on a real
-robot, see [`GUIA_PUESTA_EN_MARCHA_ROBOT.md`](GUIA_PUESTA_EN_MARCHA_ROBOT.md). The
-hardware sequence is not validated for physical execution.
+## Build
 
-The workspace was built and partially smoke-tested with ROS 2 Jazzy. ROS 2 Humble
-compatibility has not been verified; the Humble build and Franka/MoveIt package
-versions must be checked before using it on a Humble system.
-
-## Waypoints
-
-The sequence first moves the robot to its configured home posture, then:
-
-1. Move to `approach_pick` and open the gripper.
-2. Move to `pick` and close the gripper around the object.
-3. Keep the gripper closed while moving through `approach_place` to `place`.
-4. Open the gripper at `place`.
-5. Move back through `approach_place`, then return to `home` and close the gripper.
-
-Home is the FR3 start posture used by the workspace's `move_to_start_example_controller`.
-It can be adjusted with the `home` parameter. Each pick-and-place waypoint is an array of
-seven joint positions in radians, in the order listed by
-`joint_names` in [`config/pick_and_place.yaml`](config/pick_and_place.yaml). The approach
-points should be chosen to keep the arm and carried object clear of the work surface.
-MoveIt plans each segment independently; this does not guarantee a straight Cartesian
-path between waypoints.
-
-The four supplied joint configurations are stored in the parameter file in radians,
-converted from the angles provided in degrees. Update the gripper settings for the
-object before enabling the cycle service:
-
-```yaml
-    waypoints:
-      approach_pick: [j1, j2, j3, j4, j5, j6, j7]
-      pick: [j1, j2, j3, j4, j5, j6, j7]
-      approach_place: [j1, j2, j3, j4, j5, j6, j7]
-      place: [j1, j2, j3, j4, j5, j6, j7]
-    gripper:
-      open_width: 0.08
-      grasp_width: 0.03
-      speed: 0.05
-      force: 10.0
-```
-
-Replace the example gripper values with measured and validated values; the node rejects
-invalid gripper settings. The cycle service is disabled by default. When enabled, the node
-waits on `/pick_and_place/start_cycle`; it does not move until a request is received.
-The launch supplies the FR3 URDF, SRDF, and kinematics configuration used by
-MoveIt; if launching the server separately, keep its `robot_ip`, gripper, and
-fake-hardware arguments consistent with the MoveIt launch.
-
-## MyoFranka EMG integration
-
-The integrated flow uses `MyoFranka_1_Estados.m` to detect the existing sustained
-cocontraction gesture and publish one `INICIAR_CICLO` message on
-`/myofranka/orden`. Individual biceps/triceps gestures no longer command individual
-robot or gripper movements.
-
-The package's `myofranka_receptor_fr3.py` gates the request using fresh EMG, stable
-rest before arming, state 3 at the start request, explicit operator arming through
-`/myofranka/armar`, and the
-`permitir_movimiento`, `mapa_verificado`, and `habilitar_pinza` parameters. On an
-accepted gesture, it calls the C++ sequence service. A completed cycle disarms the
-gate; an operator must arm again before the next cycle. `mapa_verificado` is an
-operator assertion, not an automatic collision-scene inspection.
-
-Start the real-robot stack only after the hardware, poses, gripper, collision scene,
-and ROS/Franka versions have been validated:
-
-```bash
-ros2 launch fr3_pick_and_place myofranka_control.launch.py \
-  robot_ip:=ROBOT_IP \
-  cycle_enabled:=true \
-  permitir_movimiento:=true \
-  mapa_verificado:=true \
-  habilitar_pinza:=true
-```
-
-The launch starts MoveIt, the persistent cycle service, and the EMG gate. It does
-not arm the gate or start a cycle. Verify the system and explicitly arm only under
-the site's approved procedure:
-
-```bash
-ros2 service call /myofranka/armar std_srvs/srv/Trigger "{}"
-```
-
-Then run `MyoFranka_3_Completo.m` with `soloPruebas = false` only after confirming
-that MATLAB and ROS 2 use the same network/domain and the test topic path has been
-validated. A sustained cocontraction submits one cycle request. The node disarms on
-completion, so re-arm manually for another cycle.
-
-The EMG gate only guards the start request. Loss of EMG does **not** interrupt a
-cycle already executing; use the site's physical stop procedure if needed. ROS
-goal cancellation is not an emergency stop. The pick-and-place sequence has not
-been validated on a physical FR3, and these defaults are not authorization to
-execute it.
-
-## Build and run
-
-This command documents the Jazzy build environment used for validation. For the
-site's Humble computer, follow [`GUIA_PUESTA_EN_MARCHA_ROBOT.md`](GUIA_PUESTA_EN_MARCHA_ROBOT.md)
-instead; Humble compatibility has not yet been verified.
+From the workspace root (`~/UA/MyoFranka`), deactivate Conda first if it is
+active, then build:
 
 ```bash
 source /opt/ros/jazzy/setup.bash
@@ -112,34 +15,61 @@ colcon build --packages-select franka_fr3_moveit_config \
 source install/setup.bash
 ```
 
-## MoveIt-only simulation
-
-The simulation launch uses MoveIt with fake hardware, a configurable 4 cm cube,
-the MoveIt collision scene, and simulated Franka gripper action servers. It does
-not start Gazebo or simulate physics. The sequence is **not** run by default:
+If Conda is active, run this before sourcing ROS:
 
 ```bash
-ros2 launch fr3_pick_and_place simulation.launch.py
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda deactivate
 ```
 
-Edit [`config/simulation.yaml`](config/simulation.yaml) to set the cube pose and size,
-and [`config/pick_and_place.yaml`](config/pick_and_place.yaml) to adjust the four joint
-targets and home. Set the cube pose to match the gripper pose at `pick`, and verify all
-targets in RViz before enabling the cycle service:
+## Run the simulation
+
+The fake-hardware simulation mirrors commanded joint positions to `/joint_states`
+so the robot moves in RViz. It is kinematic playback: it does not simulate
+physical dynamics or validate a real grasp. The complete cycle was tested
+successfully with the current waypoints.
+
+In **Terminal 1**, start the stack:
 
 ```bash
-ros2 launch fr3_pick_and_place simulation.launch.py run_sequence:=true
+cd ~/UA/MyoFranka
+source /opt/ros/jazzy/setup.bash
+source install/setup.bash
+ros2 launch fr3_pick_and_place simulation.launch.py use_rviz:=false run_sequence:=true
+```
+
+In **Terminal 2**, request one cycle:
+
+```bash
+cd ~/UA/MyoFranka
+source /opt/ros/jazzy/setup.bash
+source install/setup.bash
 ros2 service call /pick_and_place/start_cycle std_srvs/srv/Trigger "{}"
 ```
 
-An accepted simulated `Grasp` command attaches the cube kinematically in MoveIt's
-planning scene. It does **not** verify finger contact, grasp force, or whether the
-object is actually between the fingers. This mode tests planning and pick/place
-flow, not physical grasp reliability. The default gripper width/force are
-provisional values for the test cube.
+Wait for `success: true` before stopping the launch. Use `use_rviz:=true` to
+open RViz. To inspect motion without RViz, run `ros2 topic echo /joint_states`.
+If RViz fails to start inside the VS Code Snap, use a regular Ubuntu terminal.
 
-The launch requires the Franka and MoveIt packages. `run_sequence:=true` enables
-only the cycle service; robot motion begins only after a service request. Before
-enabling execution on hardware, validate the waypoints, collision scene, object,
-gripper settings, and sequence; keep protective and emergency stops available
-during hardware testing.
+The simulation places a 4 cm cube using
+[simulation.yaml](config/simulation.yaml). Waypoints and gripper settings are in
+[pick_and_place.yaml](config/pick_and_place.yaml); joint positions are radians
+ordered by `joint_names`. The sequence is `home` → `approach_pick` → `pick` →
+`approach_pick` → `approach_place` → `place` → `approach_place` → `home`.
+The simulated gripper attaches the cube in MoveIt's planning scene but does not
+verify contact or grasp force. Start a fresh simulation before another cycle so
+the cube is reset to its configured pick pose.
+
+## Hardware and EMG
+
+The simulation launch uses fake hardware and must never be used to control a
+physical robot. The hardware sequence is not validated for physical execution.
+Before hardware use, validate the robot, waypoints, collision scene, gripper,
+and ROS/Franka versions; follow the site's approved operating and stop
+procedures. For setup instructions, see
+[GUIA_PUESTA_EN_MARCHA_ROBOT.md](GUIA_PUESTA_EN_MARCHA_ROBOT.md).
+
+The EMG integration uses a sustained cocontraction to request a cycle through
+`/myofranka/orden`; it requires explicit operator arming. Loss of EMG does not
+stop a cycle already in progress. See [myofranka_control.launch.py](launch/myofranka_control.launch.py)
+and the launch parameters before use.

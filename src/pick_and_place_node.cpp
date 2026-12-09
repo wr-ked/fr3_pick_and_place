@@ -206,6 +206,11 @@ class PickAndPlaceSequence {
       return false;
     }
 
+    RCLCPP_INFO(node_->get_logger(),
+                "Retracting to the approach-pick waypoint with the object attached.");
+    if (!move_to(config_.waypoints[0])) {
+      return false;
+    }
     if (!move_to(config_.waypoints[2])) {
       return false;
     }

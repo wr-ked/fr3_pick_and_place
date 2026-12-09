@@ -29,6 +29,13 @@ def generate_launch_description():
             'load_gripper': 'true',
             'use_fake_hardware': 'true',
             'fake_sensor_commands': 'true',
+            'ros2_controllers_file': PathJoinSubstitution(
+                [
+                    FindPackageShare('fr3_pick_and_place'),
+                    'config',
+                    'fr3_simulation_ros_controllers.yaml',
+                ]
+            ),
             'use_rviz': use_rviz,
         }.items(),
     )

@@ -4,14 +4,18 @@ simulation_setup:
     object_name: pick_object
     object_size: 0.04
     object_position:
-      x: 0.45
-      y: 0.0
-      z: 0.02
+      x: -0.052545102
+      y: 0.338580195
+      z: 0.103849361
     object_orientation:
-      x: 0.0
-      y: 0.0
-      z: 0.0
-      w: 1.0
+      x: 0.736088982
+      y: 0.676823326
+      z: 0.002480609
+      w: 0.008777364
+    touch_links:
+      - fr3_hand
+      - fr3_leftfinger
+      - fr3_rightfinger
 
 simulated_franka_gripper:
   ros__parameters:
@@ -19,11 +23,16 @@ simulated_franka_gripper:
     object_name: pick_object
     object_size: 0.04
     object_position:
-      x: 0.45
-      y: 0.0
-      z: 0.02
+      x: -0.052545102
+      y: 0.338580195
+      z: 0.103849361
     object_orientation:
-      x: 0.0
-      y: 0.0
-      z: 0.0
-      w: 1.0
+      x: 0.736088982
+      y: 0.676823326
+      z: 0.002480609
+      w: 0.008777364
+    gripper_link: fr3_hand_tcp
+    touch_links:
+      - fr3_hand
+      - fr3_leftfinger
+      - fr3_rightfinger

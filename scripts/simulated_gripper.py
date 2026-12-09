@@ -6,7 +6,7 @@ from threading import Event
 import rclpy
 from franka_msgs.action import Grasp, Move
 from geometry_msgs.msg import Pose
-from moveit_msgs.msg import CollisionObject, PlanningScene
+from moveit_msgs.msg import AttachedCollisionObject, CollisionObject, PlanningScene
 from moveit_msgs.srv import ApplyPlanningScene
 from rclpy.action import ActionServer, CancelResponse, GoalResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
@@ -36,7 +36,6 @@ class SimulatedFrankaGripper(Node):
     def __init__(self):
         super().__init__('simulated_franka_gripper')
         self.declare_parameter('open_width', 0.08)
-        self.declare_parameter('detach_width', 0.07)
         self.declare_parameter('object_name', 'pick_object')
         self.declare_parameter('object_size', 0.04)
         self.declare_parameter('planning_frame', 'base')
@@ -47,13 +46,16 @@ class SimulatedFrankaGripper(Node):
         self.declare_parameter('object_orientation.y', 0.0)
         self.declare_parameter('object_orientation.z', 0.0)
         self.declare_parameter('object_orientation.w', 1.0)
-        self.declare_parameter('gripper_link', 'fr3_hand')
+        self.declare_parameter('gripper_link', 'fr3_hand_tcp')
+        self.declare_parameter(
+            'touch_links', ['fr3_hand', 'fr3_leftfinger', 'fr3_rightfinger']
+        )
         self._open_width = self.get_parameter('open_width').value
-        self._detach_width = self.get_parameter('detach_width').value
         self._object_name = self.get_parameter('object_name').value
         self._object_size = self.get_parameter('object_size').value
         self._planning_frame = self.get_parameter('planning_frame').value
         self._gripper_link = self.get_parameter('gripper_link').value
+        self._touch_links = self.get_parameter('touch_links').value
         self._object_position = tuple(
             self.get_parameter(f'object_position.{axis}').value for axis in ('x', 'y', 'z')
         )
@@ -63,6 +65,7 @@ class SimulatedFrankaGripper(Node):
         )
         self._object_pose_in_gripper = None
         self._object_attached = False
+        self._last_grasp_width = None
         self._tf_buffer = Buffer()
         self._tf_listener = TransformListener(self._tf_buffer, self)
         self._callback_group = ReentrantCallbackGroup()
@@ -113,7 +116,11 @@ class SimulatedFrankaGripper(Node):
         if not success:
             goal_handle.abort()
             return result
-        if goal.width >= self._detach_width and self._object_attached:
+        if (
+            self._object_attached
+            and self._last_grasp_width is not None
+            and goal.width > self._last_grasp_width
+        ):
             if not self._detach_object():
                 result.success = False
                 result.error = 'Could not detach the simulated object from the planning scene.'
@@ -137,6 +144,7 @@ class SimulatedFrankaGripper(Node):
             result.error = 'Could not attach the simulated object to the planning scene.'
             goal_handle.abort()
             return result
+        self._last_grasp_width = goal.width
         goal_handle.succeed()
         return result
 
@@ -172,7 +180,14 @@ class SimulatedFrankaGripper(Node):
         scene = PlanningScene()
         scene.is_diff = True
         scene.robot_state.is_diff = True
-        scene.world.collision_objects = [self._make_remove_object()]
+        attached_object = AttachedCollisionObject()
+        attached_object.link_name = self._gripper_link
+        attached_object.touch_links = self._touch_links
+        attached_object.object = self._make_collision_object(
+            self._gripper_link, self._object_pose_in_gripper
+        )
+        attached_object.object.operation = CollisionObject.ADD
+        scene.robot_state.attached_collision_objects = [attached_object]
         if not self._apply_scene(scene):
             return False
 
@@ -217,11 +232,17 @@ class SimulatedFrankaGripper(Node):
         scene = PlanningScene()
         scene.is_diff = True
         scene.robot_state.is_diff = True
+        attached_object = AttachedCollisionObject()
+        attached_object.link_name = self._gripper_link
+        attached_object.object.id = self._object_name
+        attached_object.object.operation = CollisionObject.REMOVE
+        scene.robot_state.attached_collision_objects = [attached_object]
         scene.world.collision_objects = [collision_object]
         if not self._apply_scene(scene):
             return False
 
         self._object_attached = False
+        self._last_grasp_width = None
         self.get_logger().info('Detached the simulated object at the place pose.')
         return True
 
